@@ -5,5 +5,6 @@ window.INDICE_CLASES = [
   { id: 'm4s2', titulo: 'Módulo 4 · Sesión 2 · BotFactory (RPA, gamificada)' },
   { id: 'm5s2', titulo: 'Módulo 5 · Sesión 2 · Operación Confianza Cero (ciberseguridad, gamificada)' },
   { id: 'm5s3', titulo: 'Módulo 5 · Sesión 3 · Plan de ciberseguridad y simulacro (gamificada)' },
-  { id: 'm6s1', titulo: 'Módulo 6 · Sesión 1 · Del dato a la decisión (BI, por equipos)' }
+  { id: 'm6s1', titulo: 'Módulo 6 · Sesión 1 · Del dato a la decisión (BI, por equipos)' },
+  { id: 'm6s2', titulo: 'Módulo 6 · Sesión 2 · El tablero (visualización, por equipos)' }
 ];

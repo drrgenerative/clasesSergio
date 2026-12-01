@@ -116,6 +116,18 @@
       var pi = inc.reduce(function (t, x) { return t + (x.rev ? (x.st === 2 ? P.contenido : (x.st === 1 ? P.parcial : 0)) : 0); }, 0);
       return { plan: plan, inc: inc, pi: pi, pts: plan + pi, max: 3 * P.politica + P.cultura + P.zt + I.length * P.contenido, n: nn, cont: inc.filter(function (x) { return x.rev && x.st === 2; }).length };
     },
+    /* Equipos configurables desde el panel: nombres generados con las empresas de la clase */
+    equiposDe: function (n) {
+      var E = (window.CLASE && window.CLASE.empresas) || [], out = [];
+      for (var i = 0; i < n; i++) out.push('Equipo ' + (i + 1) + (E.length ? ' · ' + E[i % E.length] : ''));
+      return out;
+    },
+    aplicarEquipos: function (cfg) {
+      var C = window.CLASE; if (!C) return false;
+      if (!C._equiposBase) C._equiposBase = (C.equipos || []).slice();
+      var L = cfg && cfg.lista && cfg.lista.length ? cfg.lista.map(function (x) { return String(x || '').slice(0, 60); }) : C._equiposBase;
+      var cambio = JSON.stringify(L) !== JSON.stringify(C.equipos || []); C.equipos = L.slice(); return cambio;
+    },
     /* Reto por equipos: clasificación por consenso + preguntas propias */
     puntosClasifica: function (a, v) {
       var P = (a && a.pesos) || { item: 25, pregunta: 25 }, it = (a && a.items) || [], r = (v && v.r) || [];

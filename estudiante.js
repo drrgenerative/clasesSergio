@@ -42,6 +42,7 @@
         if (estado && (estado.act === '__ranking' || ((A.act(estado.act) || {}).tipo === 'presupuesto' && estado.q > 0))) { $('s-act').dataset.sig = ''; render(); }
       });
     }
+    DB.escuchar('resumen/equipos', function (cfg) { if (A.aplicarEquipos(cfg)) { $('s-act').dataset.sig = ''; if (estado) render(); } }, function () {});
     DB.escuchar('estado', function (e) { estado = e; render(); }, function (e) { fail('No hay permiso para leer la clase. Revisa las reglas de Firebase. (' + (e && e.code || '') + ')'); });
   }
 

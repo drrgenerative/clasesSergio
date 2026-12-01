@@ -48,6 +48,7 @@
     DB.escuchar('estado', function (e) { estado = e || {}; nav(); if (estado.act === cur && A.act(cur) && (A.act(cur).tipo === 'quiz' || A.act(cur).tipo === 'encuesta')) { if ((estado.q || 0) !== viewQ) { viewQ = estado.q || 0; suscribir(); } } stage(); });
     DB.escuchar('alias', function (v) { aliases = v || {}; stage(); });
     DB.escuchar('resp/_sim', function (v) { SIM = v || {}; });
+    DB.escuchar('resumen/equipos', function (cfg) { EQCFG = cfg || null; A.aplicarEquipos(cfg); EQ = A.clase.equipos || []; stage(); }, function () {});
     if (acts.some(function (x) { return x.tipo === 'voto'; })) DB.escuchar('resp/equipo', function (v) { EQRESP = v || {}; });
     DB.escuchar('online', function (v) { online = v || {}; $('nalias').textContent = Object.keys(online).length; stage(); });
     var h = (location.hash || '').slice(1); if (A.act(h) || (h === '__ranking' && A.clase.juego)) cur = h;
@@ -77,7 +78,7 @@
     var n = Math.max(0, Math.min(a.items.length - 1, viewQ + d)); if (n === viewQ) return;
     viewQ = n; if (estado.act === cur) setEstado({ act: cur, q: n, revelar: false }); suscribir();
   }
-  var SIM = {}, EQRESP = {};
+  var SIM = {}, EQRESP = {}, EQCFG = null;
   function simActual(a) { return estado.act === a.id ? (estado.q || 0) : ((SIM[a.id] || {}).v || 0); }
   function simN(a, n) {
     n = Math.max(0, Math.min(a.incidentes.length, n));
@@ -104,7 +105,7 @@
       var resp = r[0] || {}, al = r[1] || {}, R = REPORTE.resumen(resp);
       if (A.clase.juego) { var K = calcRank(resp, al); R.rank = K.pub; R.equipos = K.equipos; R.horas = K.horasTot; }
       REPORTE.visor(REPORTE.grupo(resp, al), 'Reporte_clase_' + A.SALA + '.html');
-      return DB.poner('resumen', R).then(function () { toast('Promedios del grupo compartidos con los celulares'); });
+      return DB.leer('resumen').catch(function () { return null; }).then(function (old) { if (old && old.rank) R.rank = old.rank; if (EQCFG) R.equipos = EQCFG; return DB.poner('resumen', R); }).then(function () { toast('Promedios del grupo compartidos con los celulares'); });
     }).catch(function (e) { toast('No se pudo generar el reporte (' + (e && e.code || e) + ')'); })
       .then(function () { b.disabled = false; b.textContent = 'Reporte final'; });
   };
@@ -195,6 +196,9 @@
     on('bact', activar); on('bdeact', function () { setEstado({ act: null }); });
     on('bprev', function () { irQ(-1); }); on('bnext', function () { irQ(1); }); on('brev', revelar);
     on('bchat', function () { copy(textoChat(a)); }); on('bsim', simular);
+    on('eqgen', function () { var k = Math.max(2, Math.min(24, +$('eqn').value || 2)); $('eqtxt').value = A.equiposDe(k).join('\n'); $('eqtxt').rows = Math.min(12, Math.max(4, k)); });
+    on('eqsave', function () { var L = $('eqtxt').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 24); if (L.length < 2) { toast('Escribe al menos 2 equipos'); return; } DB.poner('resumen/equipos', { lista: L, t: Date.now() }).then(function () { toast('Equipos guardados: ' + L.length); }); });
+    on('eqreset', function () { DB.borrar('resumen/equipos').then(function () { toast('Se restauraron los equipos originales'); }); });
     on('bsnext', function () { simN(a, simActual(a) + 1); }); on('bsprev', function () { simN(a, simActual(a) - 1); });
     on('balerta', function () { if (estado.act !== cur) { setEstado({ act: cur, q: 0, revelar: false }).then(function () { DB.poner('estado/alerta', true); }); } else DB.poner('estado/alerta', !estado.alerta); });
     on('bclr', function () { var b = this; if (!b.classList.contains('arm')) { b.classList.add('arm'); b.textContent = '¿Seguro? Clic otra vez'; setTimeout(function () { if (b.isConnected) { b.classList.remove('arm'); b.textContent = 'Borrar respuestas'; } }, 3000); return; } var k = A.clave(a, viewQ); DB.borrar('resp/' + k); if (a.tipo === 'presupuesto') { DB.borrar('resp/_sim/' + a.id); SIM[a.id] = { v: 0 }; if (estado.act === a.id) DB.poner('estado/q', 0); } DB.poner('estado/borrado/' + k, Date.now()); b.classList.remove('arm'); b.textContent = 'Borrar respuestas'; toast('Respuestas borradas'); });
@@ -326,7 +330,11 @@
   /* ===================== BotFactory: equipos, misión, mi bot y ranking ===================== */
   var EQ = A.clase.equipos || [];
   function vEquipo(a, rs) {
-    var h = '<h2>Equipos</h2><table class="t"><thead><tr><th>Equipo</th><th>Integrantes</th></tr></thead><tbody>';
+    var n = EQ.length, h = '<div class="card" style="margin-bottom:16px"><h3 style="margin-top:0">Configurar equipos</h3><p class="muted" style="margin:4px 0 10px">Elige cuántos equipos habrá. Si hay más equipos que empresas, varias comparten empresa. Puedes editar los nombres (uno por línea). Hazlo antes de que elijan equipo.</p>' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label for="eqn"><b>Número de equipos</b></label><input id="eqn" type="number" min="2" max="24" value="' + n + '" style="width:80px" class="input"><button class="btn sec sm" id="eqgen">Generar nombres</button></div>' +
+      '<textarea id="eqtxt" class="input" rows="' + Math.min(12, Math.max(4, n)) + '" style="margin-top:10px;width:100%">' + esc(EQ.join('\n')) + '</textarea>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn sm" id="eqsave">Guardar equipos</button>' + (EQCFG ? '<button class="btn sec sm" id="eqreset">Volver a los equipos originales</button>' : '') + '</div></div>';
+    h += '<h2>Equipos</h2><table class="t"><thead><tr><th>Equipo</th><th>Integrantes</th></tr></thead><tbody>';
     EQ.forEach(function (e, i) { var m = rs.filter(function (r) { return r.v === i; }); h += '<tr><td><b>' + esc(e) + '</b> (' + m.length + ')</td><td>' + m.map(function (r) { return esc(nombre(r.u)); }).join(', ') + '</td></tr>'; });
     return h + '</tbody></table>';
   }
@@ -486,7 +494,7 @@
     var MED = A.clase.medallas || [['top', '🏆', 'Consultor estrella', ' pts'], ['rapido', '⚡', 'Bot más rápido', ' pts de rapidez'], ['cazadores', '🔍', 'Cazadores de cuellos de botella', ' pts'], ['ahorro', '⏱️', 'Mayor ahorro', ' h/mes'], ['equipo', '🤝', 'Mejor equipo', ' pts']];
     h += '<div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-top:10px">' + MED.map(function (m) { var x = K.med[m[0]]; return '<div class="card" style="padding:14px;text-align:center"><div style="font-size:2rem">' + m[1] + '</div><div class="muted" style="font-weight:700">' + m[2] + '</div><div style="font-size:1.25rem;font-weight:800;margin-top:4px">' + (x ? esc(x.n) : '—') + '</div><div class="muted">' + (x ? (m[0] === 'ahorro' ? x.v.toFixed(1).replace('.', ',') : x.v) + m[3] : '') + '</div></div>'; }).join('') + '</div>';
     if (A.clase.soloEquipos) {
-      h += '<h2 style="font-size:1.4rem;margin-top:18px">Equipos</h2>' + (!K.equipos.length ? '<p class="muted">Todavía no hay equipos.</p>' : '<div class="tablewrap"><table class="t"><thead><tr><th>Equipo</th><th>Reto</th><th>Canvas</th><th>Votos</th><th>Bono</th><th>Total</th></tr></thead><tbody>' + K.equipos.slice().sort(function (x, y) { return y.total - x.total; }).map(function (e, k) { var i = EQ.indexOf(e.n); return '<tr><td><b>' + (['🥇 ', '🥈 ', '🥉 '][k] || '') + esc(e.n) + '</b> <small class="muted">(' + e.miembros + ')</small></td><td>' + e.clasif + '</td><td>' + e.canvas + '</td><td>' + e.votos + '</td><td style="white-space:nowrap">' + e.bonus + ' <button class="btn sec sm bb" data-i="' + i + '" data-d="25" style="min-height:28px;padding:0 .5em">+25</button> <button class="btn sec sm bb" data-i="' + i + '" data-d="-25" style="min-height:28px;padding:0 .5em">−25</button></td><td><b>' + e.total + '</b></td></tr>'; }).join('') + '</tbody></table></div>') + '<p class="muted" style="font-size:.85rem;margin-top:10px">' + esc(A.clase.reglaPuntos || '') + '</p>';
+      h += '<h2 style="font-size:1.4rem;margin-top:18px">Equipos</h2>' + (!K.equipos.length ? '<p class="muted">Todavía no hay equipos.</p>' : '<div class="tablewrap"><table class="t"><thead><tr><th>Equipo</th>' + (acts.some(function (x) { return x.tipo === 'quiz'; }) ? '<th>Juego (prom.)</th>' : '') + '<th>' + esc(A.clase.etiquetaClasif || 'Reto') + '</th><th>' + esc(A.clase.etiquetaCanvas || 'Canvas') + '</th><th>Votos</th><th>Bono</th><th>Total</th></tr></thead><tbody>' + K.equipos.slice().sort(function (x, y) { return y.total - x.total; }).map(function (e, k) { var i = EQ.indexOf(e.n); return '<tr><td><b>' + (['🥇 ', '🥈 ', '🥉 '][k] || '') + esc(e.n) + '</b> <small class="muted">(' + e.miembros + ')</small></td>' + (acts.some(function (x) { return x.tipo === 'quiz'; }) ? '<td>' + e.quiz + '</td>' : '') + '<td>' + e.clasif + '</td><td>' + e.canvas + '</td><td>' + e.votos + '</td><td style="white-space:nowrap">' + e.bonus + ' <button class="btn sec sm bb" data-i="' + i + '" data-d="25" style="min-height:28px;padding:0 .5em">+25</button> <button class="btn sec sm bb" data-i="' + i + '" data-d="-25" style="min-height:28px;padding:0 .5em">−25</button></td><td><b>' + e.total + '</b></td></tr>'; }).join('') + '</tbody></table></div>') + '<p class="muted" style="font-size:.85rem;margin-top:10px">' + esc(A.clase.reglaPuntos || '') + '</p>';
       $('stage').innerHTML = h;
     } else {
     h += '<div class="grid2" style="margin-top:18px"><div><h2 style="font-size:1.4rem">' + esc(A.clase.juegoNombre ? 'Participantes' : 'Consultores') + '</h2><div class="optbars">';
