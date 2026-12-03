@@ -564,21 +564,25 @@
     if (prev && !borrador[key]) {
       var sc = A.puntosCanvas(a, prev), h = head(a) + '<p class="q">' + esc(EQ[prev.e] || '') + ' · canvas enviado</p>' +
         F.map(function (f, i) { return '<div class="item"><small class="muted">' + esc(f.l) + '</small><br>' + (prev.f[i] ? esc(prev.f[i]) : '<span class="muted">—</span>') + '</div>'; }).join('') +
-        '<div class="item"><small class="muted">' + esc(a.nivelCorto || 'Tipo de analítica') + '</small><br><b>' + esc(N[prev.n] || '—') + '</b></div>' +
-        '<div class="note ok">Canvas enviado (' + sc.n + ' de ' + sc.total + ' campos). Pueden corregirlo hasta el pitch.</div><div style="margin-top:12px"><button class="btn sec sm" id="edit">Corregir</button></div>';
-      box.innerHTML = h;
+        (N.length ? '<div class="item"><small class="muted">' + esc(a.nivelCorto || 'Tipo de analítica') + '</small><br><b>' + esc(N[prev.n] || '—') + '</b></div>' : '') +
+        '<div class="note ok">' + esc(a.enviado || ('Canvas enviado (' + sc.n + ' de ' + sc.total + ' campos). Pueden corregirlo hasta el pitch.')) + '</div>' + (a.curva ? A.curvaSVG(a, [{ v: prev, n: EQ[prev.e] || '' }]) : '') + promptBox(a) + '<div style="margin-top:12px"><button class="btn sec sm" id="edit">Corregir</button></div>';
+      box.innerHTML = h; wirePrompt(box);
       $('edit').onclick = function () { borrador[key] = 1; borrador[key + ':v'] = JSON.parse(JSON.stringify(prev)); box.dataset.sig = ''; render(); };
       return;
     }
     var v = borrador[key + ':v'] || { e: miEquipo(), f: F.map(function () { return ''; }), n: -1 }; borrador[key + ':v'] = v;
     var grupo = null, h2 = head(a) + '<p class="muted">' + esc(a.intro) + '</p>' + selEquipo('ve', v.e);
+    h2 += promptBox(a);
     F.forEach(function (f, i) {
-      if (f.rol !== grupo) { grupo = f.rol; h2 += '<h2>' + esc(R[f.rol] ? R[f.rol].n : '') + '</h2>'; }
-      h2 += '<label class="f" for="vf' + i + '">' + esc(f.l) + '</label><textarea id="vf' + i + '" class="input vf" data-i="' + i + '" rows="2" maxlength="' + (f.max || 160) + '" placeholder="' + esc(f.ph || '') + '"></textarea>';
+      var gk = f.g != null ? f.g : f.rol;
+      if (gk !== grupo) { grupo = gk; h2 += '<h2>' + esc(f.g != null ? f.g : (R[f.rol] ? R[f.rol].n : '')) + '</h2>'; }
+      var quien = f.g != null && R[f.rol] ? ' <small class="muted">· ' + esc(R[f.rol].n) + '</small>' : '';
+      if (f.sel) h2 += '<label class="f" for="vf' + i + '">' + esc(f.l) + quien + '</label><select id="vf' + i + '" class="input vf" data-i="' + i + '"><option value="">Elige…</option>' + f.sel.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select>';
+      else h2 += '<label class="f" for="vf' + i + '">' + esc(f.l) + quien + '</label><textarea id="vf' + i + '" class="input vf" data-i="' + i + '" rows="2" maxlength="' + (f.max || 160) + '" placeholder="' + esc(f.ph || '') + '"></textarea>';
       if (f.nivelDespues) h2 += '<label class="f" for="vn">' + esc(a.nivelLabel || 'Nivel de analítica') + '</label><select id="vn" class="input"><option value="-1">Elige el nivel</option>' + N.map(function (t, j) { return '<option value="' + j + '"' + (v.n === j ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>';
     });
     h2 += '<div class="sticky"><button class="btn" id="go" style="width:100%">Enviar canvas del equipo</button></div>';
-    box.innerHTML = h2;
+    box.innerHTML = h2; wirePrompt(box);
     box.querySelectorAll('.vf').forEach(function (el) { el.value = v.f[+el.dataset.i]; });
     function upd() {
       v.e = +$('ve').value; box.querySelectorAll('.vf').forEach(function (el) { v.f[+el.dataset.i] = el.value; }); if ($('vn')) v.n = +$('vn').value;
@@ -589,6 +593,23 @@
     box.querySelectorAll('textarea,select').forEach(function (el) { el.oninput = upd; el.onchange = upd; });
     upd();
     $('go').onclick = function () { upd(); var out = { e: v.e, f: v.f.map(function (x, i) { return x.trim().slice(0, F[i].max || 160); }), n: v.n }; this.disabled = true; enviar(key, out).then(function () { delete borrador[key]; box.dataset.sig = ''; render(); }).catch(function (e) { $('go').disabled = false; errBox(box, e); }); };
+  }
+
+  /* ---- Prompt para la IA armado con lo que el equipo envió en otra actividad ---- */
+  function promptBox(a) {
+    if (!a.promptDe || typeof A.clase.prompt !== 'function') return '';
+    var src = A.clase.actividades.filter(function (x) { return x.id === a.promptDe; })[0], v = src ? local(A.clave(src)) : null;
+    if (!v) return '<div class="note">' + esc(a.promptAusente || 'El prompt con los datos de su equipo aparece en el celular de quien envió la actividad anterior.') + '</div>';
+    var t = A.clase.prompt(v, (A.clase.equipos || [])[v.e] || '', src);
+    return '<div class="card" style="margin:10px 0"><b>' + esc(a.promptTitulo || 'Prompt para la IA') + '</b><p class="muted" style="margin:4px 0 8px">' + esc(a.promptAyuda || 'Ya trae lo que su equipo envió. Cópienlo y péguenlo en la IA.') + '</p><textarea id="ptxt" class="input" rows="5" readonly>' + esc(t) + '</textarea><button class="btn sm" id="pcopy" style="margin-top:8px">📋 Copiar prompt</button></div>';
+  }
+  function wirePrompt(box) {
+    var b = box.querySelector('#pcopy'); if (!b) return;
+    b.onclick = function () {
+      var ta = box.querySelector('#ptxt'), ok = function () { b.textContent = '✓ Copiado'; setTimeout(function () { b.textContent = '📋 Copiar prompt'; }, 1800); };
+      var fb = function () { ta.focus(); ta.select(); try { document.execCommand('copy'); ok(); } catch (e) { b.textContent = 'Selecciona el texto y cópialo'; } };
+      try { navigator.clipboard.writeText(ta.value).then(ok, fb); } catch (e) { fb(); }
+    };
   }
 
   /* ---- Voto de pares: no se puede votar por el propio equipo ---- */

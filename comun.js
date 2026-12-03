@@ -135,10 +135,30 @@
       return { ok: ok, total: it.length, q: q, pts: ok * P.item + q * P.pregunta, max: it.length * P.item + ((a && a.preguntas) || []).length * P.pregunta };
     },
     /* Canvas por equipos: puntos por completitud */
+    /* Curva de emociones: lee el número inicial de los campos de emoción (1 a 5) */
+    emociones: function (a, v) { return ((a.curva && a.curva.campos) || []).map(function (i) { var m = String(((v && v.f) || [])[i] || '').match(/^\s*(\d)/); return m ? +m[1] : null; }); },
+    curvaSVG: function (a, lista) {
+      var E = a.curva.etapas, W = 660, H = 270, L = 70, Rm = 56, T = 18, B = 56, cols = ['#1565B0', '#C0392B', '#2E7D4F', '#B7791F', '#7B3FA0', '#00838F', '#D35400', '#455A64', '#AD1457', '#6D4C41', '#3949AB', '#558B2F'];
+      var X = function (k) { return L + k * (W - L - Rm) / (E.length - 1); }, Y = function (e) { return T + (5 - e) * (H - T - B) / 4; };
+      var esc2 = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+      var g = '';
+      [1, 2, 3, 4, 5].forEach(function (e) { g += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + Y(e) + '" y2="' + Y(e) + '" stroke="#ddd"/><text x="' + (L - 8) + '" y="' + (Y(e) + 4) + '" font-size="13" text-anchor="end">' + ['😣', '🙁', '😐', '🙂', '😍'][e - 1] + '</text>'; });
+      E.forEach(function (t, k) { g += '<text x="' + X(k) + '" y="' + (H - B + 20) + '" font-size="11" text-anchor="middle" fill="#555">' + esc2(t) + '</text>'; });
+      var ley = '';
+      lista.forEach(function (it, j) {
+        var em = window.APP.emociones(a, it.v), c = cols[j % cols.length], pts = [];
+        em.forEach(function (e, k) { if (e) pts.push(X(k) + ',' + Y(e)); });
+        if (pts.length > 1) g += '<polyline fill="none" stroke="' + c + '" stroke-width="3" points="' + pts.join(' ') + '"/>';
+        em.forEach(function (e, k) { if (e) g += '<circle cx="' + X(k) + '" cy="' + Y(e) + '" r="5" fill="' + c + '"/>'; });
+        ley += '<span style="display:inline-flex;align-items:center;gap:6px;margin:2px 12px 2px 0"><i style="width:14px;height:4px;background:' + c + ';display:inline-block"></i>' + esc2(it.n) + '</span>';
+      });
+      return '<div style="overflow-x:auto"><svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;min-width:420px;max-width:760px;font-family:inherit" role="img" aria-label="Curva de emociones por etapa">' + g + '</svg></div>' + (lista.length > 1 ? '<div style="font-size:.9rem">' + ley + '</div>' : '');
+    },
+    valle: function (a, v) { var em = window.APP.emociones(a, v), m = 9, k = -1; em.forEach(function (e, i) { if (e && e < m) { m = e; k = i; } }); return k; },
     puntosCanvas: function (a, v) {
       var P = (a && a.pesos) || { campo: 20, nivel: 20 }, F = (a && a.campos) || [];
       var n = ((v && v.f) || []).filter(function (x) { return String(x || '').trim(); }).length;
-      return { n: n, total: F.length, pts: n * P.campo + (v && v.n >= 0 ? P.nivel : 0), max: F.length * P.campo + P.nivel };
+      return { n: n, total: F.length, pts: n * P.campo + (v && v.n >= 0 && (a.niveles || []).length ? P.nivel : 0), max: F.length * P.campo + ((a.niveles || []).length ? P.nivel : 0) };
     },
     /* Mi primer bot: horas liberadas al mes */
     horasMes: function (v) { if (!v) return 0; var d = Math.max(0, (+v.a || 0) - (+v.b || 0)); return d * (+v.f || 0) * 52 / 12 / 60; },

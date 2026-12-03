@@ -194,7 +194,7 @@
   }
   function canvasTabla(a, lista) {
     var EQ = C.equipos || [], N = a.niveles || [];
-    return lista.slice().sort(function (p, q) { return p.e - q.e; }).map(function (x) { return '<h3>' + esc(EQ[x.e] || '') + '</h3><table><tbody>' + a.campos.map(function (f, i) { return '<tr><td style="width:34%"><b>' + esc(f.c || f.l) + '</b></td><td>' + esc((x.f || [])[i] || '—') + '</td></tr>'; }).join('') + '<tr><td><b>' + esc(a.nivelCorto || 'Tipo de analítica') + '</b></td><td>' + esc(N[x.n] || '—') + '</td></tr></tbody></table>'; }).join('');
+    return (a.curva ? A.curvaSVG(a, lista.slice().sort(function (p, q) { return p.e - q.e; }).map(function (x) { return { v: x, n: EQ[x.e] || '' }; })) : '') + lista.slice().sort(function (p, q) { return p.e - q.e; }).map(function (x) { return '<h3>' + esc(EQ[x.e] || '') + '</h3><table><tbody>' + a.campos.map(function (f, i) { return '<tr><td style="width:34%"><b>' + esc(f.c || f.l) + '</b></td><td>' + esc((x.f || [])[i] || '—') + '</td></tr>'; }).join('') + (N.length ? '<tr><td><b>' + esc(a.nivelCorto || 'Tipo de analítica') + '</b></td><td>' + esc(N[x.n] || '—') + '</td></tr>' : '') + '</tbody></table>'; }).join('');
   }
   function claveAtaque(a) {
     var CT = a.controles || [];
